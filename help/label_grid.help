@@ -1,5 +1,5 @@
-Creates a grid and check which point is contained by which grid cell. Afterward, the highest (Max option) point or the lowest (Min option) value in each will set to 1, the second-highest/lowest 2, and so on. You can use the resulting ranking of the points and showing one, two, three, or more features in each grid cell.
+Creates a grid and determines which cell contains each point. In each cell, the point with the highest value (Max option) or lowest value (Min option) is assigned a rank of 1, the next point a rank of 2, and so on. You can use these rankings to display one, two, three, or more points in each cell.
 
-You can choose which type of grid you prefer for computing: Rectangles, diamonds, or hexagons. The tool will create them according to your defined size. Please provide two numerical columns for storing the grid cell's id and none for holding the selection. The column for the grid id can be used for inspection; a value of -1 means that the point lies in no grid cell.
+You can choose rectangular, diamond-shaped, or hexagonal cells. The tool creates them using the specified size. The grid ID column can be used for inspection; a value of -1 means that the point lies in no grid cell.
 
-Please consider that the grid relies on the projection of the point layer, and the size of the grid cell is created according to the units of the CRS.
+The grid uses the projection of the point layer. The cell size is specified in the units of the layer's coordinate reference system (CRS).
