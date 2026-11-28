@@ -239,6 +239,7 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
         # check which point is in which grid cell
         points = source.getFeatures()
         pointList = []
+        missing_values = 0
         # point id, grid id, value
 
         
@@ -250,7 +251,11 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
             check = True
             for cell in grid_cells:
                 if cell.geometry().contains(point.geometry()):
-                    pointList.append(GridPoint(point.id(), cell.id(), point[value_field], None))
+                    value = point[value_field]
+                    if value is None or value == QVariant():
+                        missing_values += 1
+                        value = -1
+                    pointList.append(GridPoint(point.id(), cell.id(), value, None))
                     check = False
 
             # if point is not cotained by one grid cell set values
@@ -259,6 +264,11 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
 
             # Update progress
             feedback.setProgress(int(current * total))
+
+        if missing_values:
+            feedback.pushWarning(self.tr(
+                'Missing values in the ranking field are treated as -1.'
+            ))
 
         
         # search for highest/lowest value

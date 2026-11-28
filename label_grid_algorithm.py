@@ -30,6 +30,7 @@ __copyright__ = '(C) 2020 by Mathias Gröbe'
 from qgis.PyQt.QtCore import (QCoreApplication, QVariant)
 from qgis.PyQt.QtGui import QIcon
 from qgis.core import (QgsProcessing,
+
                        QgsFeatureSink,
                        QgsProcessingAlgorithm,
                        QgsProcessingException,
@@ -271,6 +272,7 @@ class LabelGridAlgorithm(QgsProcessingAlgorithm):
         # check which point is in which grid cell
         points = source.getFeatures()
         pointList = []
+        missing_values = 0
         # point id, grid id, value
 
         (sink2, dest_id2) = self.parameterAsSink(
@@ -294,7 +296,11 @@ class LabelGridAlgorithm(QgsProcessingAlgorithm):
             check = True
             for cell in grid_cells:
                 if cell.geometry().contains(point.geometry()):
-                    pointList.append(GridPoint(point.id(), cell.id(), point[value_field], None))
+                    value = point[value_field]
+                    if value is None:
+                        missing_values += 1
+                        value = -1
+                    pointList.append(GridPoint(point.id(), cell.id(), value, None))
                     check = False
 
             # if point is not cotained by one grid cell set values
@@ -303,6 +309,11 @@ class LabelGridAlgorithm(QgsProcessingAlgorithm):
 
             # Update progress
             feedback.setProgress(int(current * total))
+
+        if missing_values:
+            feedback.pushWarning(self.tr(
+                'Missing values in the ranking field are treated as -1.'
+            ))
 
         
         # search for highest/lowest value
