@@ -26,9 +26,6 @@ __author__ = 'Mathias Gröbe'
 __date__ = '2020-12-07'
 __copyright__ = '(C) 2020 by Mathias Gröbe'
 
-# This will get replaced with a git SHA1 when you do a git archive
-
-__revision__ = '$Format:%H$'
 
 from qgis.PyQt.QtCore import (QCoreApplication, QVariant)
 from qgis.PyQt.QtGui import QIcon
@@ -48,6 +45,7 @@ from qgis.core import (QgsProcessing,
                        QgsField,
                        QgsFeature,
                        QgsProcessingUtils, QgsMessageLog)
+from .helper import PointSelectionTools
 import os, processing
 from operator import itemgetter, attrgetter
 
@@ -236,6 +234,10 @@ class LabelGridAlgorithm(QgsProcessingAlgorithm):
         # Compute the number of steps to display within the progress bar and
         # get features from source
         total = 100.0 / source.featureCount() if source.featureCount() else 0
+
+        feedback.pushInfo(PointSelectionTools.getPluginName())
+        feedback.pushInfo(self.name())
+        feedback.pushInfo("Plugin Version: " + PointSelectionTools.getPluginVersion())
 
         # check which point is in which grid cell
         points = source.getFeatures()

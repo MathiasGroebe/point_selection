@@ -26,9 +26,6 @@ __author__ = 'Mathias Gröbe'
 __date__ = '2020-12-07'
 __copyright__ = '(C) 2020 by Mathias Gröbe'
 
-# This will get replaced with a git SHA1 when you do a git archive
-
-__revision__ = '$Format:%H$'
 
 from qgis.PyQt.QtCore import QCoreApplication
 from qgis.PyQt.QtGui import QIcon
@@ -45,6 +42,8 @@ from qgis.core import (QgsProcessing,
                        QgsDistanceArea)
 import os
 import math
+
+from .helper import PointSelectionTools
 
 class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
 
@@ -168,7 +167,11 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
         # get features from source
         total = 100.0 / source.featureCount() if source.featureCount() else 0
         features = source.getFeatures()
-        
+
+
+        feedback.pushInfo(PointSelectionTools.getPluginName())
+        feedback.pushInfo(self.name())
+        feedback.pushInfo("Plugin Version: " + PointSelectionTools.getPluginVersion())        
         
         for current, feature in enumerate(features):
             # Stop the algorithm if cancel button has been clicked

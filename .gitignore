@@ -59,3 +59,8 @@ Thumbs.db
 *.swp
 pb_tool.cfg
 .vscode/settings.json
+
+.vscode/
+*.pyc
+__pycache__/
+*.sh
