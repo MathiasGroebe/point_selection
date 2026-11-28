@@ -32,7 +32,6 @@ from qgis.PyQt.QtGui import QIcon
 from .discrete_isolation_algorithm import DiscreteIsolationAlgorithm
 from .label_grid_algorithm import LabelGridAlgorithm
 from .label_grid_predefined_algorithm import LabelGridPredefinedAlgorithm
-from .nearest_neighbor_algorithm import NearestNeighborAlgorithm
 import os
 
 class PointSelectionProvider(QgsProcessingProvider):
@@ -57,7 +56,6 @@ class PointSelectionProvider(QgsProcessingProvider):
         self.addAlgorithm(DiscreteIsolationAlgorithm())
         self.addAlgorithm(LabelGridAlgorithm())
         self.addAlgorithm(LabelGridPredefinedAlgorithm())
-        self.addAlgorithm(NearestNeighborAlgorithm())
 
     def id(self):
         """
