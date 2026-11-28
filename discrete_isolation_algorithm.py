@@ -46,10 +46,18 @@ from qgis.core import (QgsProcessing,
 import os
 import math
 
-from .helper import PointSelectionTools
+from .helper import LayerStylePostProcessor, PointSelectionTools
+
 
 class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
 
+    STYLE_POST_PROCESSOR = LayerStylePostProcessor(
+        os.path.join(
+            os.path.dirname(__file__),
+            'styles',
+            'discrete_isolation.qml'
+        )
+    )
 
     # Constants used to refer to parameters and outputs. They will be
     # used when calling the algorithm from another algorithm, or when
@@ -202,7 +210,15 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
             if feedback.isCanceled():
                 break
 
-            feature.setFields(output_fields, False)
+            original_attributes = {
+                field.name(): feature.attribute(field.name())
+                for field in source.fields()
+            }
+            feature.setFields(output_fields, True)
+            for name, value in original_attributes.items():
+                index = output_fields.lookupField(name)
+                if index >= 0:
+                    feature.setAttribute(index, value)
             
             # if attribute is not NULL calculate distance
             if feature.attribute(isolation_value_field):
@@ -246,17 +262,28 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
                         
                 
                 # save isolation distance into attribute table  
-                feature[field_for_isolation] = isolation_distance 
+                feature.setAttribute(
+                    output_fields.lookupField(field_for_isolation),
+                    isolation_distance
+                )
                 
             # if attribute is NULL set distance 0
             else:
-                feature[field_for_isolation] = 0
+                feature.setAttribute(
+                    output_fields.lookupField(field_for_isolation),
+                    0
+                )
             
             # Add a feature in the sink
             sink.addFeature(feature, QgsFeatureSink.FastInsert)
 
             # Update the progress bar
             feedback.setProgress(int(current * total))
+
+        if context.willLoadLayerOnCompletion(dest_id):
+            context.layerToLoadOnCompletionDetails(
+                dest_id
+            ).setPostProcessor(self.STYLE_POST_PROCESSOR)
 
         # Return the results of the algorithm.
         return {self.OUTPUT: dest_id}
