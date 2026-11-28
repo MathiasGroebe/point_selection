@@ -89,7 +89,7 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterBoolean(
                 self.USE_ELLIPSOID,
                 self.tr('Calculate distances on elllisoid'),
-                defaultValue = True
+                defaultValue = False
             )
         )
 
