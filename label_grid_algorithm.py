@@ -250,7 +250,7 @@ class LabelGridAlgorithm(QgsProcessingAlgorithm):
         "qgis:creategrid", 
         {'CRS': source.sourceCrs(), 
         'TYPE': creategrid_grid_type, 
-        'EXTENT': source.sourceExtent().buffered(float(grid_size) * 0.66), 
+        'EXTENT': source.sourceExtent().buffered(float(grid_size) * 0.1), 
         'HSPACING': grid_size, 
         'VSPACING': grid_size, 
         'HOVERLAY': 0, 
