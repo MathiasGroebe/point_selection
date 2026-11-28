@@ -27,17 +27,20 @@ __date__ = '2020-12-07'
 __copyright__ = '(C) 2020 by Mathias Gröbe'
 
 
-from qgis.PyQt.QtCore import QCoreApplication
+from qgis.PyQt.QtCore import QCoreApplication, QVariant
 from qgis.PyQt.QtGui import QIcon
 from qgis.core import (QgsProcessing,
                        QgsFeatureSink,
                        QgsProcessingAlgorithm,
+                       QgsProcessingException,
                        QgsProcessingParameterFeatureSource,
                        QgsProcessingParameterFeatureSink,
                        QgsProcessingParameterField,
                        QgsProcessingParameterNumber,
                        QgsProcessingParameterEnum,
                        QgsProcessingParameterBoolean,
+                       QgsProcessingParameterString,
+                       QgsField,
                        QgsWkbTypes,
                        QgsDistanceArea)
 import os
@@ -114,14 +117,14 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
             1,)
         )            
         
-        # Chose field to store isolation values
+        # Name of the field to store isolation values
         self.addParameter(
-            QgsProcessingParameterField(
-            self.FIELD_FOR_ISOLATION,
-            'Field for the isolation values',
-            None,
-            self.INPUT,
-            QgsProcessingParameterField.Numeric)
+            QgsProcessingParameterString(
+                self.FIELD_FOR_ISOLATION,
+                self.tr('Name of field for isolation values'),
+                defaultValue='isolation',
+                optional=False
+            )
         )
         
         # We add a feature sink in which to store our processed features 
@@ -139,24 +142,45 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
         # Retrieve the feature source and sink.
         
         source = self.parameterAsSource(parameters, self.INPUT, context)
-        (sink, dest_id) = self.parameterAsSink(parameters, self.OUTPUT,
-                context, source.fields(), source.wkbType(), source.sourceCrs())
-                
+
         if source is None:
             raise QgsProcessingException(self.invalidSourceError(parameters, self.INPUT))
 
         if QgsWkbTypes.isMultiType(source.wkbType()):
             raise QgsProcessingException(self.tr('Input layer is a MultiPoint layer - first convert to single points before using this algorithm.'))
-                
-                
+
+        field_for_isolation = self.parameterAsString(
+            parameters, self.FIELD_FOR_ISOLATION, context
+        ).strip()
+        if not field_for_isolation:
+            raise QgsProcessingException(
+                self.tr('The isolation output field name cannot be empty.')
+            )
+
+        # Add new field for isolation values if it doesn't exist
+        output_fields = source.fields()
+        if output_fields.lookupField(field_for_isolation) >= 0:
+            raise QgsProcessingException(
+                self.tr(f'Field "{field_for_isolation}" already exists.')
+            )
+        output_fields.append(QgsField(field_for_isolation, QVariant.Double))
+
+        (sink, dest_id) = self.parameterAsSink(
+            parameters,
+            self.OUTPUT,
+            context,
+            output_fields,
+            source.wkbType(),
+            source.sourceCrs()
+        )
+
         max_isolation = self.parameterAsInt(parameters, self.MAX_ISOLATION, context)
         isolation_value_field = self.parameterAsString(parameters, self.ISOLATION_VALUE_FIELD, context)
-        field_for_isolation = self.parameterAsString(parameters, self.FIELD_FOR_ISOLATION, context)
         minmax = self.parameterAsString(parameters, self.MINMAX, context)
         use_ellipsoid = self.parameterAsString(parameters, self.USE_ELLIPSOID, context)
         
         # Write text to output
-        #feedback.pushInfo(use_ellipsoid)
+        feedback.pushInfo(f"Distance measuring using ellipsoid: {use_ellipsoid}")
         
         # init distance measuring
         distance = QgsDistanceArea()
@@ -177,6 +201,8 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
             # Stop the algorithm if cancel button has been clicked
             if feedback.isCanceled():
                 break
+
+            feature.setFields(output_fields, False)
             
             # if attribute is not NULL calculate distance
             if feature.attribute(isolation_value_field):
