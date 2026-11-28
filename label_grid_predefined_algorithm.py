@@ -46,7 +46,7 @@ from qgis.core import (QgsProcessing,
                        QgsField,
                        QgsFeature,
                        QgsProcessingUtils, QgsMessageLog)
-from .helper import PointSelectionTools
+from .helper import LayerStylePostProcessor, PointSelectionTools
 import os, processing
 from operator import itemgetter, attrgetter
 
@@ -314,6 +314,14 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
 
             # Update the progress bar
             feedback.setProgress(int(current * total))
+
+        if context.willLoadLayerOnCompletion(dest_id):
+            context.layerToLoadOnCompletionDetails(dest_id).setPostProcessor(
+                LayerStylePostProcessor.create(
+                    os.path.join(os.path.dirname(__file__), 'styles', 'label_grid_point.qml'),
+                    field_for_selection
+                )
+            )
 
         # Return the results of the algorithm.
         return {self.OUTPUT_POINTS: dest_id}  
