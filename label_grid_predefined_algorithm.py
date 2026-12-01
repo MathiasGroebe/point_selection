@@ -40,45 +40,16 @@ from qgis.core import (QgsProcessing,
                        QgsProcessingParameterNumber,
                        QgsProcessingParameterEnum,
                        QgsProcessingParameterString,
+                       QgsVariantUtils,
                        QgsWkbTypes,
                        QgsGeometry,
                        QgsFields,
                        QgsField,
                        QgsFeature,
                        QgsProcessingUtils, QgsMessageLog)
-from .helper import LayerStylePostProcessor, PointSelectionTools
+from .helper import LayerStylePostProcessor, PointSelectionTools, GridPoint, rankPoints
 import os, processing
 from operator import itemgetter, attrgetter
-
-class GridPoint:
-  def __init__(self, pointID, gridID, pointValue, rank):
-    self.pointID = pointID
-    self.gridID = gridID
-    self.pointValue = pointValue
-    self.rank = rank
-    
-  def __repr__(self):
-    rep = 'Point(' + str(self.pointID) + ', ' + str(self.gridID) + ', ' + str(self.pointValue) + ', ' + str(self.rank) +')\n'
-    return rep
-
-def rankPoints(point_list, desc):
-    rank = 1
-    grid = 0
-    ranked_list = sorted(point_list, key=attrgetter('gridID', 'pointValue'), reverse = desc)
-    for point in ranked_list:
-        if point.gridID == -1:
-            point.rank = 0
-        else:
-            if grid == point.gridID:
-                point.rank = rank
-                rank = rank + 1
-            else:
-                grid = point.gridID
-                rank = 1
-                point.rank = rank
-                rank = rank + 1
-            
-    return ranked_list
 
 
 class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
@@ -246,17 +217,17 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
         for current, point in enumerate(points):
             if feedback.isCanceled():
                 break    
-                
+            
+            # Combine grid and points
             grid_cells = grid.getFeatures()
             check = True
             for cell in grid_cells:
                 if cell.geometry().contains(point.geometry()):
-                    value = point[value_field]
-                    if value is None or value == QVariant():
-                        missing_values += 1
-                        value = -1
-                    pointList.append(GridPoint(point.id(), cell.id(), value, None))
-                    check = False
+                    # Add only if a valid value exists
+                    if not QgsVariantUtils.isNull(point.attribute(value_field)):
+                        value = point[value_field]
+                        pointList.append(GridPoint(point.id(), cell.id(), value, None))
+                        check = False
 
             # if point is not cotained by one grid cell set values
             if check:
@@ -315,6 +286,7 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
             # Update the progress bar
             feedback.setProgress(int(current * total))
 
+        # Apply layer styles
         if context.willLoadLayerOnCompletion(dest_id):
             context.layerToLoadOnCompletionDetails(dest_id).setPostProcessor(
                 LayerStylePostProcessor.create(

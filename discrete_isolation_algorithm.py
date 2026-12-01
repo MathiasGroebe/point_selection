@@ -40,6 +40,7 @@ from qgis.core import (QgsProcessing,
                        QgsProcessingParameterEnum,
                        QgsProcessingParameterBoolean,
                        QgsProcessingParameterString,
+                       QgsVariantUtils,
                        QgsField,
                        QgsWkbTypes,
                        QgsDistanceArea)
@@ -221,7 +222,7 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
                     feature.setAttribute(index, value)
             
             # if attribute is not NULL calculate distance
-            if feature.attribute(isolation_value_field):
+            if not QgsVariantUtils.isNull(feature.attribute(isolation_value_field)):
             
                 # reset distance and iteration over features
                 isolation_distance = max_isolation
@@ -230,35 +231,37 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
                 # go over all features and search for higher values
                 for a_feature in all_features:
                     
-                    a = a_feature.attribute(isolation_value_field)
-                    f = feature.attribute(isolation_value_field)
+                    # skip feature, if null 
+                    if not QgsVariantUtils.isNull(a_feature.attribute(isolation_value_field)):
+                        a = a_feature.attribute(isolation_value_field)
+                        f = feature.attribute(isolation_value_field)
 
-                    # Min or Max
-                    # If min is chosen
-                    if minmax == '1':
+                        # Min or Max
+                        # If min is chosen
+                        if minmax == '1':
 
-                        if f > a :
-                            # in case of a lower value calculate distance
-                            if use_ellipsoid == 'true':
-                                a_distance = distance.measureLine(feature.geometry().asPoint(),a_feature.geometry().asPoint())
-                            else:
-                                a_distance = math.sqrt( (feature.geometry().asPoint().x() - a_feature.geometry().asPoint().x())**2 + (feature.geometry().asPoint().y() - a_feature.geometry().asPoint().y())**2)
-                            # if distance lower than maximum distance use the lower distance and go on
-                            if a_distance < isolation_distance:
-                                isolation_distance = a_distance                        
+                            if f > a :
+                                # in case of a lower value calculate distance
+                                if use_ellipsoid == 'true':
+                                    a_distance = distance.measureLine(feature.geometry().asPoint(),a_feature.geometry().asPoint())
+                                else:
+                                    a_distance = math.sqrt( (feature.geometry().asPoint().x() - a_feature.geometry().asPoint().x())**2 + (feature.geometry().asPoint().y() - a_feature.geometry().asPoint().y())**2)
+                                # if distance lower than maximum distance use the lower distance and go on
+                                if a_distance < isolation_distance:
+                                    isolation_distance = a_distance                        
 
-                    # if max is chose or somewhat else happens
-                    else:
+                        # if max is chose or somewhat else happens
+                        else:
 
-                        if f < a :
-                            # in case of a higher value calculate distance
-                            if use_ellipsoid == 'true':
-                                a_distance = distance.measureLine(feature.geometry().asPoint(),a_feature.geometry().asPoint())
-                            else:
-                                a_distance = math.sqrt( (feature.geometry().asPoint().x() - a_feature.geometry().asPoint().x())**2 + (feature.geometry().asPoint().y() - a_feature.geometry().asPoint().y())**2)
-                            # if distance lower than maximum distance use the lower distance and go on
-                            if a_distance < isolation_distance:
-                                isolation_distance = a_distance
+                            if f < a :
+                                # in case of a higher value calculate distance
+                                if use_ellipsoid == 'true':
+                                    a_distance = distance.measureLine(feature.geometry().asPoint(),a_feature.geometry().asPoint())
+                                else:
+                                    a_distance = math.sqrt( (feature.geometry().asPoint().x() - a_feature.geometry().asPoint().x())**2 + (feature.geometry().asPoint().y() - a_feature.geometry().asPoint().y())**2)
+                                # if distance lower than maximum distance use the lower distance and go on
+                                if a_distance < isolation_distance:
+                                    isolation_distance = a_distance
                         
                 
                 # save isolation distance into attribute table  

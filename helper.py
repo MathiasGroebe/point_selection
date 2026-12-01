@@ -4,9 +4,40 @@ __copyright__ = '(C) 2025 by Mathias Gröbe'
 
 import os
 import configparser
+from operator import attrgetter
 
-from qgis.core import (QgsCategorizedSymbolRenderer,
+from qgis.core import (QgsCategorizedSymbolRenderer, QgsVariantUtils,
                        QgsProcessingLayerPostProcessorInterface)
+
+class GridPoint:
+  def __init__(self, pointID, gridID, pointValue, rank):
+    self.pointID = pointID
+    self.gridID = gridID
+    self.pointValue = pointValue
+    self.rank = rank
+    
+  def __repr__(self):
+    rep = 'Point(' + str(self.pointID) + ', ' + str(self.gridID) + ', ' + str(self.pointValue) + ', ' + str(self.rank) +')\n'
+    return rep
+
+def rankPoints(point_list, desc):
+    rank = 1
+    grid = 0
+    ranked_list = sorted(point_list, key=attrgetter('gridID', 'pointValue'), reverse = desc)
+    for point in ranked_list:
+        if point.gridID == -1:
+            point.rank = -1
+        else:
+            if grid == point.gridID:
+                point.rank = rank
+                rank = rank + 1
+            else:
+                grid = point.gridID
+                rank = 1
+                point.rank = rank
+                rank = rank + 1
+            
+    return ranked_list
 
 
 class LayerStylePostProcessor(QgsProcessingLayerPostProcessorInterface):

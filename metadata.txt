@@ -5,7 +5,7 @@
 
 [general]
 name=Point selection algorithms
-qgisMinimumVersion=3.0
+qgisMinimumVersion=3.24
 qgisMaximumVersion=4.99
 description=Calculates different measures for selecting points, e.g., the discrete isolation and label grid
 version=2.0.0
