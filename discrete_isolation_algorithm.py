@@ -27,26 +27,38 @@ __date__ = '2020-12-07'
 __copyright__ = '(C) 2020 by Mathias Gröbe'
 
 
-from qgis.PyQt.QtCore import QCoreApplication
+from qgis.PyQt.QtCore import QCoreApplication, QVariant
 from qgis.PyQt.QtGui import QIcon
 from qgis.core import (QgsProcessing,
                        QgsFeatureSink,
                        QgsProcessingAlgorithm,
+                       QgsProcessingException,
                        QgsProcessingParameterFeatureSource,
                        QgsProcessingParameterFeatureSink,
                        QgsProcessingParameterField,
                        QgsProcessingParameterNumber,
                        QgsProcessingParameterEnum,
                        QgsProcessingParameterBoolean,
+                       QgsProcessingParameterString,
+                       QgsVariantUtils,
+                       QgsField,
                        QgsWkbTypes,
                        QgsDistanceArea)
 import os
 import math
 
-from .helper import PointSelectionTools
+from .helper import LayerStylePostProcessor, PointSelectionTools
+
 
 class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
 
+    STYLE_POST_PROCESSOR = LayerStylePostProcessor(
+        os.path.join(
+            os.path.dirname(__file__),
+            'styles',
+            'discrete_isolation.qml'
+        )
+    )
 
     # Constants used to refer to parameters and outputs. They will be
     # used when calling the algorithm from another algorithm, or when
@@ -89,7 +101,7 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterBoolean(
                 self.USE_ELLIPSOID,
                 self.tr('Calculate distances on elllisoid'),
-                defaultValue = True
+                defaultValue = False
             )
         )
 
@@ -114,14 +126,14 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
             1,)
         )            
         
-        # Chose field to store isolation values
+        # Name of the field to store isolation values
         self.addParameter(
-            QgsProcessingParameterField(
-            self.FIELD_FOR_ISOLATION,
-            'Field for the isolation values',
-            None,
-            self.INPUT,
-            QgsProcessingParameterField.Numeric)
+            QgsProcessingParameterString(
+                self.FIELD_FOR_ISOLATION,
+                self.tr('Name of field for isolation values'),
+                defaultValue='isolation',
+                optional=False
+            )
         )
         
         # We add a feature sink in which to store our processed features 
@@ -139,24 +151,45 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
         # Retrieve the feature source and sink.
         
         source = self.parameterAsSource(parameters, self.INPUT, context)
-        (sink, dest_id) = self.parameterAsSink(parameters, self.OUTPUT,
-                context, source.fields(), source.wkbType(), source.sourceCrs())
-                
+
         if source is None:
             raise QgsProcessingException(self.invalidSourceError(parameters, self.INPUT))
 
         if QgsWkbTypes.isMultiType(source.wkbType()):
             raise QgsProcessingException(self.tr('Input layer is a MultiPoint layer - first convert to single points before using this algorithm.'))
-                
-                
+
+        field_for_isolation = self.parameterAsString(
+            parameters, self.FIELD_FOR_ISOLATION, context
+        ).strip()
+        if not field_for_isolation:
+            raise QgsProcessingException(
+                self.tr('The isolation output field name cannot be empty.')
+            )
+
+        # Add new field for isolation values if it doesn't exist
+        output_fields = source.fields()
+        if output_fields.lookupField(field_for_isolation) >= 0:
+            raise QgsProcessingException(
+                self.tr(f'Field "{field_for_isolation}" already exists.')
+            )
+        output_fields.append(QgsField(field_for_isolation, QVariant.Double))
+
+        (sink, dest_id) = self.parameterAsSink(
+            parameters,
+            self.OUTPUT,
+            context,
+            output_fields,
+            source.wkbType(),
+            source.sourceCrs()
+        )
+
         max_isolation = self.parameterAsInt(parameters, self.MAX_ISOLATION, context)
         isolation_value_field = self.parameterAsString(parameters, self.ISOLATION_VALUE_FIELD, context)
-        field_for_isolation = self.parameterAsString(parameters, self.FIELD_FOR_ISOLATION, context)
         minmax = self.parameterAsString(parameters, self.MINMAX, context)
         use_ellipsoid = self.parameterAsString(parameters, self.USE_ELLIPSOID, context)
         
         # Write text to output
-        #feedback.pushInfo(use_ellipsoid)
+        feedback.pushInfo(f"Distance measuring using ellipsoid: {use_ellipsoid}")
         
         # init distance measuring
         distance = QgsDistanceArea()
@@ -177,9 +210,19 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
             # Stop the algorithm if cancel button has been clicked
             if feedback.isCanceled():
                 break
+
+            original_attributes = {
+                field.name(): feature.attribute(field.name())
+                for field in source.fields()
+            }
+            feature.setFields(output_fields, True)
+            for name, value in original_attributes.items():
+                index = output_fields.lookupField(name)
+                if index >= 0:
+                    feature.setAttribute(index, value)
             
             # if attribute is not NULL calculate distance
-            if feature.attribute(isolation_value_field):
+            if not QgsVariantUtils.isNull(feature.attribute(isolation_value_field)):
             
                 # reset distance and iteration over features
                 isolation_distance = max_isolation
@@ -188,49 +231,62 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
                 # go over all features and search for higher values
                 for a_feature in all_features:
                     
-                    a = a_feature.attribute(isolation_value_field)
-                    f = feature.attribute(isolation_value_field)
+                    # skip feature, if null 
+                    if not QgsVariantUtils.isNull(a_feature.attribute(isolation_value_field)):
+                        a = a_feature.attribute(isolation_value_field)
+                        f = feature.attribute(isolation_value_field)
 
-                    # Min or Max
-                    # If min is chosen
-                    if minmax == '1':
+                        # Min or Max
+                        # If min is chosen
+                        if minmax == '1':
 
-                        if f > a :
-                            # in case of a lower value calculate distance
-                            if use_ellipsoid == 'true':
-                                a_distance = distance.measureLine(feature.geometry().asPoint(),a_feature.geometry().asPoint())
-                            else:
-                                a_distance = math.sqrt( (feature.geometry().asPoint().x() - a_feature.geometry().asPoint().x())**2 + (feature.geometry().asPoint().y() - a_feature.geometry().asPoint().y())**2)
-                            # if distance lower than maximum distance use the lower distance and go on
-                            if a_distance < isolation_distance:
-                                isolation_distance = a_distance                        
+                            if f > a :
+                                # in case of a lower value calculate distance
+                                if use_ellipsoid == 'true':
+                                    a_distance = distance.measureLine(feature.geometry().asPoint(),a_feature.geometry().asPoint())
+                                else:
+                                    a_distance = math.sqrt( (feature.geometry().asPoint().x() - a_feature.geometry().asPoint().x())**2 + (feature.geometry().asPoint().y() - a_feature.geometry().asPoint().y())**2)
+                                # if distance lower than maximum distance use the lower distance and go on
+                                if a_distance < isolation_distance:
+                                    isolation_distance = a_distance                        
 
-                    # if max is chose or somewhat else happens
-                    else:
+                        # if max is chose or somewhat else happens
+                        else:
 
-                        if f < a :
-                            # in case of a higher value calculate distance
-                            if use_ellipsoid == 'true':
-                                a_distance = distance.measureLine(feature.geometry().asPoint(),a_feature.geometry().asPoint())
-                            else:
-                                a_distance = math.sqrt( (feature.geometry().asPoint().x() - a_feature.geometry().asPoint().x())**2 + (feature.geometry().asPoint().y() - a_feature.geometry().asPoint().y())**2)
-                            # if distance lower than maximum distance use the lower distance and go on
-                            if a_distance < isolation_distance:
-                                isolation_distance = a_distance
+                            if f < a :
+                                # in case of a higher value calculate distance
+                                if use_ellipsoid == 'true':
+                                    a_distance = distance.measureLine(feature.geometry().asPoint(),a_feature.geometry().asPoint())
+                                else:
+                                    a_distance = math.sqrt( (feature.geometry().asPoint().x() - a_feature.geometry().asPoint().x())**2 + (feature.geometry().asPoint().y() - a_feature.geometry().asPoint().y())**2)
+                                # if distance lower than maximum distance use the lower distance and go on
+                                if a_distance < isolation_distance:
+                                    isolation_distance = a_distance
                         
                 
                 # save isolation distance into attribute table  
-                feature[field_for_isolation] = isolation_distance 
+                feature.setAttribute(
+                    output_fields.lookupField(field_for_isolation),
+                    isolation_distance
+                )
                 
             # if attribute is NULL set distance 0
             else:
-                feature[field_for_isolation] = 0
+                feature.setAttribute(
+                    output_fields.lookupField(field_for_isolation),
+                    0
+                )
             
             # Add a feature in the sink
             sink.addFeature(feature, QgsFeatureSink.FastInsert)
 
             # Update the progress bar
             feedback.setProgress(int(current * total))
+
+        if context.willLoadLayerOnCompletion(dest_id):
+            context.layerToLoadOnCompletionDetails(
+                dest_id
+            ).setPostProcessor(self.STYLE_POST_PROCESSOR)
 
         # Return the results of the algorithm.
         return {self.OUTPUT: dest_id}

@@ -39,45 +39,17 @@ from qgis.core import (QgsProcessing,
                        QgsProcessingParameterField,
                        QgsProcessingParameterNumber,
                        QgsProcessingParameterEnum,
+                       QgsProcessingParameterString,
+                       QgsVariantUtils,
                        QgsWkbTypes,
                        QgsGeometry,
                        QgsFields,
                        QgsField,
                        QgsFeature,
                        QgsProcessingUtils, QgsMessageLog)
-from .helper import PointSelectionTools
+from .helper import LayerStylePostProcessor, PointSelectionTools, GridPoint, rankPoints
 import os, processing
 from operator import itemgetter, attrgetter
-
-class GridPoint:
-  def __init__(self, pointID, gridID, pointValue, rank):
-    self.pointID = pointID
-    self.gridID = gridID
-    self.pointValue = pointValue
-    self.rank = rank
-    
-  def __repr__(self):
-    rep = 'Point(' + str(self.pointID) + ', ' + str(self.gridID) + ', ' + str(self.pointValue) + ', ' + str(self.rank) +')\n'
-    return rep
-
-def rankPoints(point_list, desc):
-    rank = 1
-    grid = 0
-    ranked_list = sorted(point_list, key=attrgetter('gridID', 'pointValue'), reverse = desc)
-    for point in ranked_list:
-        if point.gridID == -1:
-            point.rank = 0
-        else:
-            if grid == point.gridID:
-                point.rank = rank
-                rank = rank + 1
-            else:
-                grid = point.gridID
-                rank = 1
-                point.rank = rank
-                rank = rank + 1
-            
-    return ranked_list
 
 
 class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
@@ -139,24 +111,24 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
             optional = False)
         )  
         
-        # Chose field for grid id
+        # Name of the field to store grid IDs
         self.addParameter(
-            QgsProcessingParameterField(
-            self.FIELD_FOR_GRID_ID,
-            self.tr('Field for storing the id of the used polygon'),
-            None,
-            self.INPUT,
-            QgsProcessingParameterField.Numeric)
+            QgsProcessingParameterString(
+                self.FIELD_FOR_GRID_ID,
+                self.tr('Name of field for grid IDs'),
+                defaultValue='grid_id',
+                optional=False
+            )
         )
 
-        # Chose field for selection
+        # Name of the field to store ranking values
         self.addParameter(
-            QgsProcessingParameterField(
-            self.FIELD_FOR_SELECTION,
-            self.tr('Field for storing the ranking of the points inside each polygon'),
-            None,
-            self.INPUT,
-            QgsProcessingParameterField.Numeric)
+            QgsProcessingParameterString(
+                self.FIELD_FOR_SELECTION,
+                self.tr('Name of field for ranking values'),
+                defaultValue='ranking',
+                optional=False
+            )
         )        
         
         # Output points
@@ -171,23 +143,60 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
 
         # Retrieve the feature source and sink. 
         source = self.parameterAsSource(parameters, self.INPUT, context)
-        
-        (sink, dest_id) = self.parameterAsSink(parameters, self.OUTPUT_POINTS,
-                context, source.fields(), source.wkbType(), source.sourceCrs())
-                
+
         if source is None:
             raise QgsProcessingException(self.invalidSourceError(parameters, self.INPUT))
 
         if QgsWkbTypes.isMultiType(source.wkbType()):
             raise QgsProcessingException(self.tr('Input layer is a MultiPoint layer - first convert to single points before using this algorithm.'))
-                
+
         # Get variables
         value_field = self.parameterAsString(parameters, self.VALUE_FIELD, context)
         minmax_input = self.parameterAsString(parameters, self.MINMAX, context)
-        field_for_selection = self.parameterAsString(parameters, self.FIELD_FOR_SELECTION, context)
-        field_for_grid_id = self.parameterAsString(parameters, self.FIELD_FOR_GRID_ID, context)
+        field_for_selection = self.parameterAsString(
+            parameters, self.FIELD_FOR_SELECTION, context
+        ).strip()
+        if not field_for_selection:
+            raise QgsProcessingException(
+                self.tr('The ranking output field name cannot be empty.')
+            )
+
+        field_for_grid_id = self.parameterAsString(
+            parameters, self.FIELD_FOR_GRID_ID, context
+        ).strip()
+        if not field_for_grid_id:
+            raise QgsProcessingException(
+                self.tr('The grid ID output field name cannot be empty.')
+            )
+
+        if field_for_grid_id == field_for_selection:
+            raise QgsProcessingException(
+                self.tr('The grid ID and ranking output fields must have different names.')
+            )
+
         grid = self.parameterAsSource(parameters, self.INPUT_GRID, context)
-        
+
+        output_fields = source.fields()
+        if output_fields.lookupField(field_for_grid_id) >= 0:
+            raise QgsProcessingException(
+                self.tr(f'Field "{field_for_grid_id}" already exists.')
+            )
+        if output_fields.lookupField(field_for_selection) >= 0:
+            raise QgsProcessingException(
+                self.tr(f'Field "{field_for_selection}" already exists.')
+            )
+
+        output_fields.append(QgsField(field_for_grid_id, QVariant.Int))
+        output_fields.append(QgsField(field_for_selection, QVariant.Int))
+
+        (sink, dest_id) = self.parameterAsSink(
+            parameters,
+            self.OUTPUT_POINTS,
+            context,
+            output_fields,
+            source.wkbType(),
+            source.sourceCrs()
+        )
 
         # Compute the number of steps to display within the progress bar and
         # get features from source
@@ -201,19 +210,24 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
         # check which point is in which grid cell
         points = source.getFeatures()
         pointList = []
+        missing_values = 0
         # point id, grid id, value
 
         
         for current, point in enumerate(points):
             if feedback.isCanceled():
                 break    
-                
+            
+            # Combine grid and points
             grid_cells = grid.getFeatures()
             check = True
             for cell in grid_cells:
                 if cell.geometry().contains(point.geometry()):
-                    pointList.append(GridPoint(point.id(), cell.id(), point[value_field], None))
-                    check = False
+                    # Add only if a valid value exists
+                    if not QgsVariantUtils.isNull(point.attribute(value_field)):
+                        value = point[value_field]
+                        pointList.append(GridPoint(point.id(), cell.id(), value, None))
+                        check = False
 
             # if point is not cotained by one grid cell set values
             if check:
@@ -221,6 +235,11 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
 
             # Update progress
             feedback.setProgress(int(current * total))
+
+        if missing_values:
+            feedback.pushWarning(self.tr(
+                'Missing values in the ranking field are treated as -1.'
+            ))
 
         
         # search for highest/lowest value
@@ -234,24 +253,47 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
 
         # bring values to features
         features = source.getFeatures()
+        ranked_points = {point.pointID: point for point in points}
 
-        for current, (feature, point) in enumerate(zip(features, points)):
+        for current, feature in enumerate(features):
             # Stop the algorithm if cancel button has been clicked
             if feedback.isCanceled():
                 break
-            
-            # set grid_id 
-            if feature.id() == point.pointID:
+
+            original_attributes = {
+                field.name(): feature.attribute(field.name())
+                for field in source.fields()
+            }
+            feature.setFields(output_fields, True)
+            for name, value in original_attributes.items():
+                index = output_fields.lookupField(name)
+                if index >= 0:
+                    feature.setAttribute(index, value)
+
+            # set grid_id
+            point = ranked_points.get(feature.id())
+            if point is not None:
                 # write grid_id to point
-                feature[field_for_grid_id] = point.gridID
+                grid_id_index = output_fields.lookupField(field_for_grid_id)
+                feature.setAttribute(grid_id_index, int(point.gridID))
                 # write rank to point
-                feature[field_for_selection] = point.rank
+                selection_index = output_fields.lookupField(field_for_selection)
+                feature.setAttribute(selection_index, int(point.rank))
 
             # Add a feature in the sink
             sink.addFeature(feature, QgsFeatureSink.FastInsert)
 
             # Update the progress bar
             feedback.setProgress(int(current * total))
+
+        # Apply layer styles
+        if context.willLoadLayerOnCompletion(dest_id):
+            context.layerToLoadOnCompletionDetails(dest_id).setPostProcessor(
+                LayerStylePostProcessor.create(
+                    os.path.join(os.path.dirname(__file__), 'styles', 'label_grid_point.qml'),
+                    field_for_selection
+                )
+            )
 
         # Return the results of the algorithm.
         return {self.OUTPUT_POINTS: dest_id}  

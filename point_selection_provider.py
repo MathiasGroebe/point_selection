@@ -30,10 +30,8 @@ __copyright__ = '(C) 2020 by Mathias Gröbe'
 from qgis.core import QgsProcessingProvider
 from qgis.PyQt.QtGui import QIcon
 from .discrete_isolation_algorithm import DiscreteIsolationAlgorithm
-from .functional_importance_algorithm import FunctionalImportanceAlgorithm
 from .label_grid_algorithm import LabelGridAlgorithm
 from .label_grid_predefined_algorithm import LabelGridPredefinedAlgorithm
-from .nearest_neighbor_algorithm import NearestNeighborAlgorithm
 import os
 
 class PointSelectionProvider(QgsProcessingProvider):
@@ -56,10 +54,8 @@ class PointSelectionProvider(QgsProcessingProvider):
         Loads all algorithms belonging to this provider.
         """
         self.addAlgorithm(DiscreteIsolationAlgorithm())
-        self.addAlgorithm(FunctionalImportanceAlgorithm())
         self.addAlgorithm(LabelGridAlgorithm())
         self.addAlgorithm(LabelGridPredefinedAlgorithm())
-        self.addAlgorithm(NearestNeighborAlgorithm())
 
     def id(self):
         """
