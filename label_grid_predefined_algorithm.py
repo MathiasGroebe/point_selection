@@ -77,7 +77,7 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSource(
                 self.INPUT_GRID,
                 self.tr('Input polygon layer'),
-                [QgsProcessing.TypeVectorPolygon]
+                [QgsProcessing.SourceType.TypeVectorPolygon]
             )
         )
 
@@ -87,7 +87,7 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSource(
                 self.INPUT,
                 self.tr('Input point layer'),
-                [QgsProcessing.TypeVectorPoint]
+                [QgsProcessing.SourceType.TypeVectorPoint]
             )
         )
         
@@ -98,7 +98,7 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
             self.tr('Field with numeric values'),
             None,
             self.INPUT,
-            QgsProcessingParameterField.Numeric)
+            QgsProcessingParameterField.DataType.Numeric)
         )
 
         # Select min or max
@@ -281,7 +281,7 @@ class LabelGridPredefinedAlgorithm(QgsProcessingAlgorithm):
                 feature.setAttribute(selection_index, int(point.rank))
 
             # Add a feature in the sink
-            sink.addFeature(feature, QgsFeatureSink.FastInsert)
+            sink.addFeature(feature, QgsFeatureSink.Flag.FastInsert)
 
             # Update the progress bar
             feedback.setProgress(int(current * total))

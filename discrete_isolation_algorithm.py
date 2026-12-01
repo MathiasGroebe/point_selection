@@ -82,7 +82,7 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSource(
                 self.INPUT,
                 self.tr('Input layer'),
-                [QgsProcessing.TypeVectorPoint]
+                [QgsProcessing.SourceType.TypeVectorPoint]
             )
         )
         
@@ -93,7 +93,7 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
             'Field with numeric values',
             None,
             self.INPUT,
-            QgsProcessingParameterField.Numeric)
+            QgsProcessingParameterField.DataType.Numeric)
         )
 
         # Chose to calculat distances on the ellipsoid or cartesian
@@ -120,7 +120,7 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterNumber(
             self.MAX_ISOLATION,
             'Maximal isolation value',
-            QgsProcessingParameterNumber.Integer,
+            QgsProcessingParameterNumber.Type.Integer,
             1000000,
             False,
             1,)
@@ -278,7 +278,7 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
                 )
             
             # Add a feature in the sink
-            sink.addFeature(feature, QgsFeatureSink.FastInsert)
+            sink.addFeature(feature, QgsFeatureSink.Flag.FastInsert)
 
             # Update the progress bar
             feedback.setProgress(int(current * total))

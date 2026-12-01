@@ -79,7 +79,7 @@ class LabelGridAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSource(
                 self.INPUT,
                 self.tr('Input layer'),
-                [QgsProcessing.TypeVectorPoint]
+                [QgsProcessing.SourceType.TypeVectorPoint]
             )
         )
         
@@ -90,7 +90,7 @@ class LabelGridAlgorithm(QgsProcessingAlgorithm):
             self.tr('Field with numeric values'),
             None,
             self.INPUT,
-            QgsProcessingParameterField.Numeric)
+            QgsProcessingParameterField.DataType.Numeric)
         )
 
         # Select min or max
@@ -108,7 +108,7 @@ class LabelGridAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterNumber(
             self.GRID_SIZE,
             self.tr('Size of grid cells'),
-            QgsProcessingParameterNumber.Integer,
+            QgsProcessingParameterNumber.Type.Integer,
             10000,
             False,
             1,)
@@ -257,7 +257,7 @@ class LabelGridAlgorithm(QgsProcessingAlgorithm):
         # Export grid
         grid_cells = grid.getFeatures()
         for cell in grid_cells:
-            sink2.addFeature(cell, QgsFeatureSink.FastInsert)
+            sink2.addFeature(cell, QgsFeatureSink.Flag.FastInsert)
         
         for current, point in enumerate(points):
             if feedback.isCanceled():
@@ -316,7 +316,7 @@ class LabelGridAlgorithm(QgsProcessingAlgorithm):
                 feature.setAttribute(ranking_index, int(point.rank))
 
             # Add a feature in the sink
-            sink.addFeature(feature, QgsFeatureSink.FastInsert)
+            sink.addFeature(feature, QgsFeatureSink.Flag.FastInsert)
 
             # Update the progress bar
             feedback.setProgress(int(current * total))
