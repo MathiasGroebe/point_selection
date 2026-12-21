@@ -52,14 +52,6 @@ from .helper import LayerStylePostProcessor, PointSelectionTools
 
 class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
 
-    STYLE_POST_PROCESSOR = LayerStylePostProcessor(
-        os.path.join(
-            os.path.dirname(__file__),
-            'styles',
-            'discrete_isolation.qml'
-        )
-    )
-
     # Constants used to refer to parameters and outputs. They will be
     # used when calling the algorithm from another algorithm, or when
     # calling from the QGIS console.
@@ -284,9 +276,11 @@ class DiscreteIsolationAlgorithm(QgsProcessingAlgorithm):
             feedback.setProgress(int(current * total))
 
         if context.willLoadLayerOnCompletion(dest_id):
-            context.layerToLoadOnCompletionDetails(
-                dest_id
-            ).setPostProcessor(self.STYLE_POST_PROCESSOR)
+            context.layerToLoadOnCompletionDetails(dest_id).setPostProcessor(
+                LayerStylePostProcessor.create(
+                    os.path.join(os.path.dirname(__file__), 'styles', 'discrete_isolation.qml')
+                )
+            )
 
         # Return the results of the algorithm.
         return {self.OUTPUT: dest_id}
