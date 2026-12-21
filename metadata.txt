@@ -8,7 +8,7 @@ name=Point selection algorithms
 qgisMinimumVersion=3.24
 qgisMaximumVersion=4.99
 description=Calculates different measures for selecting points, e.g., the discrete isolation and label grid
-version=2.0.0
+version=2.0.1
 author=Mathias Gröbe
 email=mathias.groebe@gmail.com
 
@@ -26,6 +26,7 @@ repository=https://github.com/MathiasGroebe/point_selection
 hasProcessingProvider=yes
 # Uncomment the following line and add your changelog:
 changelog=
+	2.0.1 Qt6 adjustment and fixes for applying the layer styles
 	2.0.0 Remove unused algorithms (functional importance and nearest neighbor) and make it ready for QGIS 4
 	0.2.2 Label grid is now also possible with a predefined grid
 	0.3 Add support for Cartesian distances
